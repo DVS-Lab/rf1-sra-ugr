@@ -34,6 +34,8 @@ class WorkflowContractTests(unittest.TestCase):
         for index in range(10):
             (self.network_maps / f"nan_rPNAS_2mm_net000{index}.nii.gz").write_bytes(b"fake")
         (self.bin / "fslnvols").write_text("#!/usr/bin/env bash\necho 100\n", encoding="utf-8")
+        (self.bin / "fslval").write_text("#!/bin/sh\necho 1.710\n")
+        (self.bin / "fslval").chmod(0o755)
         (self.bin / "fslmeants").write_text(
             "#!/usr/bin/env bash\n"
             "out=''\n"
@@ -83,6 +85,8 @@ class WorkflowContractTests(unittest.TestCase):
         bold_dir = self.fmriprep / f"sub-{subject}" / f"ses-{session}" / "func"
         confound_dir = self.confounds / f"sub-{subject}"
         events_dir.mkdir(parents=True, exist_ok=True)
+        (events_dir / f"{stem}_echo-2_part-mag_bold.nii.gz").touch()
+        (events_dir / f"{stem}_echo-2_part-mag_bold.json").write_text('{"RepetitionTime": 1.71}')
         bold_dir.mkdir(parents=True, exist_ok=True)
         confound_dir.mkdir(parents=True, exist_ok=True)
         events = events_dir / f"{stem}_events.tsv"
@@ -110,6 +114,24 @@ class WorkflowContractTests(unittest.TestCase):
             capture_output=True,
             check=True,
         )
+
+    def test_conflicting_tr_and_stale_fit_are_not_reused(self):
+        events = self.prepare_run("1", misses=True)
+        sidecar = next(events.parent.glob("*_bold.json"))
+        sidecar.write_text('{"RepetitionTime":1.615}')
+        with self.assertRaises(subprocess.CalledProcessError) as error:
+            self.run_script("code/L1stats.sh", "99999", "1", "0", "--dry-run")
+        self.assertIn("disagree", error.exception.stderr)
+        sidecar.write_text('{"RepetitionTime":1.71}')
+        feat = self.fsl / "sub-99999/ses-01/L1_task-ugr_ses-01_model-3_type-act_run-1_sm-5.feat"
+        feat.mkdir(parents=True)
+        (feat / "cluster_mask_zstat1.nii.gz").touch()
+        design = feat / "design.fsf"
+        design.write_text("set fmri(tr) 1.615\nset fmri(npts) 100\n")
+        with self.assertRaises(subprocess.CalledProcessError) as error:
+            self.run_script("code/L1stats.sh", "99999", "1", "0")
+        self.assertIn("do not reuse", error.exception.stderr)
+        self.assertIn("1.615", design.read_text())
 
     def test_variant_output_root_can_reuse_canonical_evs(self) -> None:
         self.prepare_run("1", misses=True)
@@ -142,6 +164,8 @@ class WorkflowContractTests(unittest.TestCase):
         self.run_script("code/L1stats.sh", "99999", "1", "pTPJ", "--session", "01", "--render-only")
         ppi_fsf = subject_dir / "L1_sub-99999_task-ugr_ses-01_model-3_type-ppi_seed-pTPJ_run-1.fsf"
         ppi = ppi_fsf.read_text(encoding="utf-8")
+        for text in (rendered, ppi):
+            self.assertIn("set fmri(tr) 1.710000\n", text)
         self.assertNotIn("PHYS", ppi)
         self.assertIn("ts_task-ugr_ses-01_mask-pTPJ_run-1.txt", ppi)
         self.assertIn("set fmri(convolve11) 3", ppi)
@@ -167,6 +191,7 @@ class WorkflowContractTests(unittest.TestCase):
                 / f"L1_sub-99999_task-ugr_ses-01_model-3_type-nppi-{network}_run-1.fsf"
             )
             rendered = rendered_path.read_text(encoding="utf-8")
+            self.assertIn("set fmri(tr) 1.710000\n", rendered)
             self.assertIn("set fmri(evs_orig) 32", rendered)
             self.assertIn("set fmri(convolve11) 3", rendered)
             self.assertIn("set fmri(shape11) 3", rendered)

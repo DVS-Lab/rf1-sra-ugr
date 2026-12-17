@@ -49,6 +49,17 @@ an intentional onset correction, not a redefinition of the trial endpoint.
 See [templates/README.md](templates/README.md) for the full EV and contrast
 specification.
 
+## L1 timing
+
+Activation, seed PPI and network PPI use the actual run's timing.
+`code/L1stats.sh` requires Python 3 and FSL (`fslnvols`, `fslval`) even for a
+dry run. Keep the matching raw echo-2 magnitude NIfTI and JSON under
+`BIDS_ROOT`. Volume count and TR must agree with the analysis image and
+the sidecar's `RepetitionTime` (seconds, tolerance 0.00001 s for TR).
+A nonstandard but consistent TR is allowed. A conflicting existing
+`design.fsf` stops reuse; inspect it and plan a separate refit if needed.
+No existing fits or exclusion decisions are changed by this update.
+
 ## Internal quick start
 
 For the Sophia paper, use the [canonical validated imaging handoff](https://github.com/DVS-Lab/rf1-sra-linux2/blob/main/docs/paper-handoff/README.md)

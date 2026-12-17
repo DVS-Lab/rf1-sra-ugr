@@ -33,7 +33,7 @@ set fmri(sscleanup_yn) 0
 set fmri(outputdir) "OUTPUT"
 
 # TR(s)
-set fmri(tr) 1.615000
+set fmri(tr) TR_INFO
 
 # Total volumes
 set fmri(npts) "NVOLUMES"

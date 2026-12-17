@@ -120,13 +120,14 @@ if [[ "$type" == nppi-* ]]; then
     printf '  nPPI target: %s (network %d)\n  network maps: %s\n' \
         "$network" "$target_network" "$NPPI_NETWORK_MAPS_ROOT"
 fi
-[[ "$mode" == dry-run ]] && exit 0
-
-command -v fslnvols >/dev/null 2>&1 || { echo "ERROR: fslnvols is not available; load FSL first." >&2; exit 1; }
-nvolumes="$(fslnvols "$data")"
-[[ "$nvolumes" =~ ^[0-9]+$ ]] || { echo "ERROR: invalid BOLD volume count: $nvolumes" >&2; exit 1; }
-
 feat_dir="${output}.feat"
+raw="${BIDS_ROOT}/sub-${sub}/ses-${session}/func/${stem}_echo-2_part-mag_bold.nii.gz"
+timing_args=("$data" "$raw" --template "$template")
+if (( ! overwrite )); then timing_args+=(--existing "$feat_dir"); fi
+timing="$(python3 "$SCRIPT_DIR/l1_timing.py" "${timing_args[@]}")"
+read -r nvolumes tr <<< "$timing"
+echo "  Verified BOLD timing: $nvolumes volumes, TR=$tr seconds"
+[[ "$mode" == dry-run ]] && exit 0
 if [[ -e "$feat_dir" ]]; then
     if (( ! overwrite )); then
         if [[ -f "$feat_dir/cluster_mask_zstat1.nii.gz" ]]; then
@@ -152,6 +153,7 @@ sed_args=(
     -e "s@SHAPE_EV@${shape_missed}@g"
     -e "s@CONFOUNDEVS@$(sed_escape "$confounds")@g"
     -e "s@NVOLUMES@${nvolumes}@g"
+    -e "s@TR_INFO@${tr}@g"
 )
 
 if [[ "$type" == ppi_seed-* ]]; then
@@ -212,7 +214,7 @@ if [[ "$type" == nppi-* ]]; then
 fi
 
 sed "${sed_args[@]}" "$template" > "$rendered"
-if grep -En 'OUTPUT|DATA|EVDIR|MISSED_TRIAL|SHAPE_EV|CONFOUNDEVS|NVOLUMES|PHYS|MAINNET|OTHERNET[1-9]' "$rendered" >/dev/null 2>&1; then
+if grep -En 'TR_INFO|OUTPUT|DATA|EVDIR|MISSED_TRIAL|SHAPE_EV|CONFOUNDEVS|NVOLUMES|PHYS|MAINNET|OTHERNET[1-9]' "$rendered" >/dev/null 2>&1; then
     echo "ERROR: unresolved placeholder remains in rendered template: $rendered" >&2
     exit 1
 fi
